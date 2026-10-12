@@ -1,26 +1,21 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_jsonschema_builder/src/builder/logic/widget_builder_logic.dart';
+import 'package:flutter_jsonschema_builder/src/builder/field_header_widget.dart';
+import 'package:flutter_jsonschema_builder/src/builder/logic/widget_builder_logic.dart'
+    show WidgetBuilderInherited;
 import 'package:flutter_jsonschema_builder/src/fields/fields.dart';
 import 'package:flutter_jsonschema_builder/src/fields/shared.dart';
-import '../models/models.dart';
 
 class CheckboxJFormField extends PropertyFieldWidget<bool> {
   const CheckboxJFormField({
-    Key? key,
-    required SchemaProperty property,
-    required final ValueSetter<bool?> onSaved,
-    ValueChanged<bool?>? onChanged,
-    final String? Function(dynamic)? customValidator,
-  }) : super(
-          key: key,
-          property: property,
-          onSaved: onSaved,
-          onChanged: onChanged,
-          customValidator: customValidator,
-        );
+    super.key,
+    required super.property,
+    required super.onSaved,
+    super.onChanged,
+    super.customValidator,
+  });
 
   @override
-  _CheckboxJFormFieldState createState() => _CheckboxJFormFieldState();
+  State<CheckboxJFormField> createState() => _CheckboxJFormFieldState();
 }
 
 class _CheckboxJFormFieldState extends State<CheckboxJFormField> {
@@ -35,8 +30,9 @@ class _CheckboxJFormFieldState extends State<CheckboxJFormField> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('${widget.property.title} ${widget.property.required ? "*" : ""}',
-            style: WidgetBuilderInherited.of(context).uiConfig.fieldTitle),
+        // the tile carries the title as its label — the header would
+        // otherwise show it a second time right above
+        FieldHeader(property: widget.property, showTitle: false),
         FormField<bool>(
           key: Key(widget.property.idKey),
           initialValue: widget.property.defaultValue ?? false,
@@ -48,6 +44,12 @@ class _CheckboxJFormFieldState extends State<CheckboxJFormField> {
             if (widget.customValidator != null)
               return widget.customValidator!(value);
 
+            // If the field is required and the value is false, fail validation
+            if (widget.property.required && (value == null || value == false)) {
+              return WidgetBuilderInherited.of(context).uiConfig.requiredText ??
+                  'Required';
+            }
+
             return null;
           },
           builder: (field) {
@@ -56,11 +58,17 @@ class _CheckboxJFormFieldState extends State<CheckboxJFormField> {
               children: [
                 CheckboxListTile(
                   value: (field.value == null) ? false : field.value,
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
                   title: Text(
-                    widget.property.title,
+                    '${widget.property.title}'
+                    '${widget.property.required ? " *" : ""}',
                     style: widget.property.readOnly
-                        ? const TextStyle(color: Colors.grey)
-                        : WidgetBuilderInherited.of(context).uiConfig.label,
+                        ? Theme.of(
+                            context,
+                          ).textTheme.titleMedium!.apply(color: Colors.grey)
+                        : Theme.of(context).textTheme.titleMedium,
                   ),
                   controlAffinity: ListTileControlAffinity.leading,
                   onChanged: widget.property.readOnly

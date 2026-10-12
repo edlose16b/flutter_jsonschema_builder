@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_jsonschema_builder/src/builder/logic/widget_builder_logic.dart';
+import 'package:flutter_jsonschema_builder/src/builder/description_widget.dart';
 import 'package:flutter_jsonschema_builder/src/models/models.dart';
 
 class GeneralSubtitle extends StatelessWidget {
   const GeneralSubtitle({
-    Key? key,
+    super.key,
     required this.title,
     this.description,
     this.mainSchemaTitle,
     this.nainSchemaDescription,
-  }) : super(key: key);
+  });
 
   final String title;
   final String? description, mainSchemaTitle, nainSchemaDescription;
@@ -19,19 +19,20 @@ class GeneralSubtitle extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height:25),
+        const SizedBox(height: 25),
         if (mainSchemaTitle != title && title != kNoTitle) ...[
-          Text(
-            title,
-            style:  WidgetBuilderInherited.of(context).uiConfig.subtitle,
-          ),
-          const Divider()
+          Text(title, style: Theme.of(context).textTheme.titleSmall),
+          const Divider(),
         ],
-        if (description != null && description != nainSchemaDescription)
-          Text(
-            description!,
-            style:  WidgetBuilderInherited.of(context).uiConfig.description,
+        if (description != null &&
+            description!.isNotEmpty &&
+            description != nainSchemaDescription) ...[
+          Description(
+            text: description!,
+            style: Theme.of(context).textTheme.bodySmall,
           ),
+          const SizedBox(height: 8),
+        ],
       ],
     );
   }

@@ -1,37 +1,42 @@
-import 'package:cross_file/cross_file.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter_jsonschema_builder/src/builder/field_header_widget.dart';
 import 'package:flutter_jsonschema_builder/src/builder/logic/widget_builder_logic.dart';
 import 'package:flutter_jsonschema_builder/src/fields/fields.dart';
+import 'package:flutter_jsonschema_builder/src/models/models.dart';
 
 import './shared.dart';
-import '../models/models.dart';
 
 class FileJFormField extends PropertyFieldWidget<dynamic> {
   const FileJFormField({
-    Key? key,
-    required SchemaProperty property,
-    required final ValueSetter<dynamic> onSaved,
-    ValueChanged<dynamic>? onChanged,
+    super.key,
+    required super.property,
+    required super.onSaved,
+    super.onChanged,
     required this.fileHandler,
-    final String? Function(dynamic)? customValidator,
-  }) : super(
-          key: key,
-          property: property,
-          onSaved: onSaved,
-          onChanged: onChanged,
-          customValidator: customValidator,
-        );
+    this.initialFileValueHandler,
+    super.customValidator,
+    super.decoration,
+  });
 
-  final Future<List<XFile>?> Function() fileHandler;
+  final Future<List<SchemaFormFile>?> Function(SchemaProperty property)
+  fileHandler;
+  final Future<List<SchemaFormFile>?> Function(dynamic initialValue)?
+  initialFileValueHandler;
 
   @override
-  _FileJFormFieldState createState() => _FileJFormFieldState();
+  State<FileJFormField> createState() => _FileJFormFieldState();
 }
 
 class _FileJFormFieldState extends State<FileJFormField> {
+  bool hasTriggeredInitialValue = false;
+  final GlobalKey<FormFieldState<List<SchemaFormFile>>> _fieldKey =
+      GlobalKey<FormFieldState<List<SchemaFormFile>>>();
+
   @override
   void initState() {
     widget.triggetDefaultValue();
+    _triggerInitialValue();
     super.initState();
   }
 
@@ -39,11 +44,11 @@ class _FileJFormFieldState extends State<FileJFormField> {
   Widget build(BuildContext context) {
     final widgetBuilderInherited = WidgetBuilderInherited.of(context);
 
-    return FormField<List<XFile>>(
-      key: Key(widget.property.idKey),
+    return FormField<List<SchemaFormFile>>(
+      key: _fieldKey,
       validator: (value) {
         if ((value == null || value.isEmpty) && widget.property.required) {
-          return 'Required';
+          return widgetBuilderInherited.uiConfig.requiredText ?? 'Required';
         }
 
         if (widget.customValidator != null)
@@ -52,53 +57,64 @@ class _FileJFormFieldState extends State<FileJFormField> {
       },
       onSaved: (newValue) {
         if (newValue != null) {
-          final response =
-              widget.property.isMultipleFile ? newValue : (newValue.first);
+          final response = widget.property.isMultipleFile
+              ? newValue.map((f) => f.value).toList()
+              : (newValue.first.value);
 
           widget.onSaved(response);
         }
       },
       builder: (field) {
+        final filesBuilder = widgetBuilderInherited.uiConfig.filesBuilder;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '${widget.property.title} ${widget.property.required ? "*" : ""}',
-              style: widgetBuilderInherited.uiConfig.fieldTitle,
-            ),
+            FieldHeader(property: widget.property),
             const SizedBox(height: 10),
-            _buildButton(widgetBuilderInherited, field),
-            const SizedBox(height: 10),
-            ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: field.value?.length ?? 0,
-              itemBuilder: (context, index) {
-                final file = field.value![index];
-
-                return ListTile(
-                  title: Text(
-                      file.path.characters
-                          .takeLastWhile((p0) => p0 != '/')
-                          .string,
+            if (filesBuilder != null)
+              filesBuilder(
+                field.value,
+                onRemove: (name) => change(
+                  field.value
+                      ?.where((element) => !_matchesFile(element, name))
+                      .toList(),
+                ),
+              ),
+            _buildButton(widgetBuilderInherited),
+            if (filesBuilder == null) ...[
+              const SizedBox(height: 10),
+              ListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: field.value?.length ?? 0,
+                itemBuilder: (context, index) {
+                  final currentFile = field.value![index];
+                  final name = currentFile.name;
+                  return ListTile(
+                    title: Text(
+                      name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: widget.property.readOnly
-                          ? const TextStyle(color: Colors.grey)
-                          : widgetBuilderInherited.uiConfig.label),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.close, size: 14),
-                    onPressed: () {
-                      change(
-                          field,
-                          field.value!
-                            ..removeWhere(
-                                (element) => element.path == file.path));
-                    },
-                  ),
-                );
-              },
-            ),
+                          ? Theme.of(
+                              context,
+                            ).textTheme.titleMedium!.apply(color: Colors.grey)
+                          : Theme.of(context).textTheme.titleMedium,
+                    ),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.close, size: 14),
+                      onPressed: () {
+                        change(
+                          field.value
+                              ?.where((element) => !_matchesFile(element, name))
+                              .toList(),
+                        );
+                      },
+                    ),
+                  );
+                },
+              ),
+            ],
             if (field.hasError) CustomErrorText(text: field.errorText!),
           ],
         );
@@ -106,47 +122,68 @@ class _FileJFormFieldState extends State<FileJFormField> {
     );
   }
 
-  void change(FormFieldState<List<XFile>> field, List<XFile>? values) {
-    field.didChange(values);
+  Future<void> _triggerInitialValue() async {
+    final shouldTrigger =
+        !hasTriggeredInitialValue &&
+        widget.initialFileValueHandler != null &&
+        widget.property.defaultValue != null;
+    if (shouldTrigger) {
+      hasTriggeredInitialValue = true;
+      final initialValue = await widget.initialFileValueHandler!(
+        widget.property.defaultValue,
+      );
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        change(initialValue);
+      });
+    }
+  }
+
+  void change(List<SchemaFormFile>? values) {
+    // Async handlers can complete after this field has been disposed.
+    final fieldState = _fieldKey.currentState;
+    if (!mounted || fieldState == null) return;
+
+    fieldState.didChange(values);
 
     if (widget.onChanged != null) {
       final response = widget.property.isMultipleFile
-          ? values
-          : (values != null && values.isNotEmpty ? values.first : null);
+          ? values?.map((e) => e.value).toList()
+          : (values != null && values.isNotEmpty ? values.first.value : null);
       widget.onChanged!(response);
     }
   }
 
-  VoidCallback? _onTap(FormFieldState<List<XFile>> field) {
-    if (widget.property.readOnly) return null;
+  Future<void> _onTap() async {
+    if (widget.property.readOnly) return;
 
-    return () async {
-      final result = await widget.fileHandler();
-
-      if (result != null) {
-        change(field, result);
-      }
-    };
+    final result = await widget.fileHandler(widget.property);
+    if (result != null) {
+      final nextValue = widget.property.isMultipleFile
+          ? [...?_fieldKey.currentState?.value, ...result]
+          : result;
+      change(nextValue);
+    }
   }
 
-  Widget _buildButton(
-    WidgetBuilderInherited widgetBuilderInherited,
-    FormFieldState<List<XFile>> field,
-  ) {
+  bool _matchesFile(SchemaFormFile file, String identifier) {
+    return file.value == identifier || file.name == identifier;
+  }
+
+  Widget _buildButton(WidgetBuilderInherited widgetBuilderInherited) {
     final addFileButtonBuilder =
         widgetBuilderInherited.uiConfig.addFileButtonBuilder;
 
     if (addFileButtonBuilder != null &&
-        addFileButtonBuilder(_onTap(field), widget.property.idKey) != null) {
-      return addFileButtonBuilder(_onTap(field), widget.property.idKey)!;
+        addFileButtonBuilder(_onTap, widget.property) != null) {
+      return addFileButtonBuilder(_onTap, widget.property)!;
     }
 
     return ElevatedButton(
-      onPressed: _onTap(field),
-      child: const Text('Add File'),
+      onPressed: _onTap,
       style: ButtonStyle(
-        minimumSize: MaterialStateProperty.all(const Size(double.infinity, 40)),
+        minimumSize: WidgetStateProperty.all(const Size(double.infinity, 40)),
       ),
+      child: const Text('Add File'),
     );
   }
 }

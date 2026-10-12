@@ -1,29 +1,24 @@
+import 'package:extended_masked_text/extended_masked_text.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_jsonschema_builder/src/builder/field_header_widget.dart';
 import 'package:flutter_jsonschema_builder/src/builder/logic/widget_builder_logic.dart';
 import 'package:flutter_jsonschema_builder/src/fields/fields.dart';
 import 'package:intl/intl.dart';
-import 'package:extended_masked_text/extended_masked_text.dart';
 
-import '../models/models.dart';
 import '..//utils/date_text_input_json_formatter.dart';
 
 class DateJFormField extends PropertyFieldWidget<DateTime> {
   const DateJFormField({
-    Key? key,
-    required SchemaProperty property,
-    required final ValueSetter<DateTime?> onSaved,
-    ValueChanged<DateTime?>? onChanged,
-    final String? Function(dynamic)? customValidator,
-  }) : super(
-          key: key,
-          property: property,
-          onSaved: onSaved,
-          onChanged: onChanged,
-          customValidator: customValidator,
-        );
+    super.key,
+    required super.property,
+    required super.onSaved,
+    super.onChanged,
+    super.customValidator,
+    super.decoration,
+  });
 
   @override
-  _DateJFormFieldState createState() => _DateJFormFieldState();
+  State<DateJFormField> createState() => _DateJFormFieldState();
 }
 
 class _DateJFormFieldState extends State<DateJFormField> {
@@ -45,21 +40,21 @@ class _DateJFormFieldState extends State<DateJFormField> {
 
   @override
   Widget build(BuildContext context) {
+    final uiConfig = WidgetBuilderInherited.of(context).uiConfig;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          '${widget.property.title} ${widget.property.required ? "*" : ""}',
-          style: WidgetBuilderInherited.of(context).uiConfig.fieldTitle,
-        ),
+        FieldHeader(property: widget.property),
         TextFormField(
           key: Key(widget.property.idKey),
+          // No initialValue here: TextFormField asserts when given both a
+          // controller and an initialValue. The default value is seeded into
+          // txtDateCtrl in initState instead.
           controller: txtDateCtrl,
           keyboardType: TextInputType.phone,
-          initialValue: widget.property.defaultValue,
           validator: (value) {
             if (widget.property.required && (value == null || value.isEmpty)) {
-              return 'Required';
+              return uiConfig.requiredText ?? 'Required';
             }
             if (widget.customValidator != null)
               return widget.customValidator!(value);
@@ -68,11 +63,15 @@ class _DateJFormFieldState extends State<DateJFormField> {
           // inputFormatters: [DateTextInputJsonFormatter()],
           readOnly: widget.property.readOnly,
           style: widget.property.readOnly
-              ? const TextStyle(color: Colors.grey)
-              : WidgetBuilderInherited.of(context).uiConfig.label,
+              ? Theme.of(
+                  context,
+                ).textTheme.titleMedium!.apply(color: Colors.grey)
+              : Theme.of(context).textTheme.titleMedium,
 
           onSaved: (value) {
-            if (value != null) widget.onSaved(formatter.parse(value));
+            if (value != null && DateTime.tryParse(value) != null) {
+              widget.onSaved(formatter.parse(value));
+            }
           },
           onChanged: (value) {
             try {
@@ -82,18 +81,23 @@ class _DateJFormFieldState extends State<DateJFormField> {
               return;
             }
           },
-          decoration: InputDecoration(
-            hintText: dateFormatString.toUpperCase(),
-            helperText:
-                widget.property.help != null && widget.property.help!.isNotEmpty
+          decoration:
+              widget.decoration ??
+              InputDecoration(
+                hintText: dateFormatString.toUpperCase(),
+                helperText:
+                    widget.property.help != null &&
+                        widget.property.help!.isNotEmpty
                     ? widget.property.help
                     : null,
-            suffixIcon: IconButton(
-              icon: const Icon(Icons.date_range_outlined),
-              onPressed: widget.property.readOnly ? null : _openCalendar,
-            ),
-            errorStyle: WidgetBuilderInherited.of(context).uiConfig.error,
-          ),
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.date_range_outlined),
+                  onPressed: widget.property.readOnly ? null : _openCalendar,
+                ),
+                errorStyle: Theme.of(context).textTheme.bodyMedium!.apply(
+                  color: Theme.of(context).colorScheme.error,
+                ),
+              ),
         ),
       ],
     );

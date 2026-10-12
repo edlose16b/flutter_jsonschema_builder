@@ -6,34 +6,30 @@ import 'package:flutter_jsonschema_builder/src/models/models.dart';
 
 class ObjectSchemaBuilder extends StatefulWidget {
   const ObjectSchemaBuilder({
-    Key? key,
+    super.key,
     required this.mainSchema,
     required this.schemaObject,
-  }) : super(key: key);
+    this.showDebugElements = true,
+  });
 
   final Schema mainSchema;
   final SchemaObject schemaObject;
+  final bool showDebugElements;
 
   @override
   State<ObjectSchemaBuilder> createState() => _ObjectSchemaBuilderState();
 }
 
 class _ObjectSchemaBuilderState extends State<ObjectSchemaBuilder> {
-  late SchemaObject _schemaObject;
-
-  @override
-  void initState() {
-    super.initState();
-    _schemaObject = widget.schemaObject;
-  }
-
   @override
   Widget build(BuildContext context) {
+    final parentScope = ObjectSchemaInherited.maybeOf(context);
     return ObjectSchemaInherited(
-      schemaObject: _schemaObject,
+      schemaObject: widget.schemaObject,
       listen: (value) {
         if (value is ObjectSchemaDependencyEvent) {
-          setState(() => _schemaObject = value.schemaObject);
+          if (mounted) setState(() {});
+          parentScope?.listen(value);
         }
       },
       child: Column(
@@ -46,12 +42,14 @@ class _ObjectSchemaBuilderState extends State<ObjectSchemaBuilder> {
             nainSchemaDescription: widget.mainSchema.description,
           ),
           if (widget.schemaObject.properties != null)
-            ...widget.schemaObject.properties!
-                .map((e) => FormFromSchemaBuilder(
-                    schemaObject: widget.schemaObject,
-                    mainSchema: widget.mainSchema,
-                    schema: e))
-                .toList(),
+            ...widget.schemaObject.properties!.map(
+              (e) => FormFromSchemaBuilder(
+                schemaObject: widget.schemaObject,
+                mainSchema: widget.mainSchema,
+                showDebugElements: widget.showDebugElements,
+                schema: e,
+              ),
+            ),
         ],
       ),
     );

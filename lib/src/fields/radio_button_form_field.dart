@@ -1,6 +1,5 @@
-import 'dart:developer';
-
 import 'package:flutter/material.dart';
+import 'package:flutter_jsonschema_builder/src/builder/field_header_widget.dart';
 import 'package:flutter_jsonschema_builder/src/builder/logic/widget_builder_logic.dart';
 import 'package:flutter_jsonschema_builder/src/fields/fields.dart';
 import 'package:flutter_jsonschema_builder/src/fields/shared.dart';
@@ -8,21 +7,16 @@ import '../models/models.dart';
 
 class RadioButtonJFormField extends PropertyFieldWidget<dynamic> {
   const RadioButtonJFormField({
-    Key? key,
-    required SchemaProperty property,
-    required final ValueSetter<dynamic> onSaved,
-    ValueChanged<dynamic>? onChanged,
-    final String? Function(dynamic)? customValidator,
-  }) : super(
-          key: key,
-          property: property,
-          onSaved: onSaved,
-          onChanged: onChanged,
-          customValidator: customValidator,
-        );
+    super.key,
+    required super.property,
+    required super.onSaved,
+    super.onChanged,
+    super.customValidator,
+    super.decoration,
+  });
 
   @override
-  _RadioButtonJFormFieldState createState() => _RadioButtonJFormFieldState();
+  State<RadioButtonJFormField> createState() => _RadioButtonJFormFieldState();
 }
 
 class _RadioButtonJFormFieldState extends State<RadioButtonJFormField> {
@@ -32,8 +26,6 @@ class _RadioButtonJFormFieldState extends State<RadioButtonJFormField> {
 
   @override
   void initState() {
-    print(widget.property.defaultValue);
-
     // fill enum property
 
     if (widget.property.enumm == null) {
@@ -44,16 +36,11 @@ class _RadioButtonJFormFieldState extends State<RadioButtonJFormField> {
         default:
           widget.property.enumm =
               widget.property.enumNames?.map((e) => e.toString()).toList() ??
-                  [];
+              [];
       }
     }
 
-    // fill groupValue
-    if (widget.property.type == SchemaType.boolean) {
-      groupValue = widget.property.defaultValue;
-    } else {
-      groupValue = widget.property.defaultValue ?? 0;
-    }
+    groupValue = widget.property.defaultValue;
 
     widget.triggetDefaultValue();
     super.initState();
@@ -70,7 +57,7 @@ class _RadioButtonJFormFieldState extends State<RadioButtonJFormField> {
       return true;
     }(), '[enumNames] and [enum]  must be the same size ');
 
-    inspect(widget.property);
+    final uiConfig = WidgetBuilderInherited.of(context).uiConfig;
     return FormField<dynamic>(
       key: Key(widget.property.idKey),
       autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -79,6 +66,9 @@ class _RadioButtonJFormFieldState extends State<RadioButtonJFormField> {
         widget.onSaved(newValue);
       },
       validator: (value) {
+        if (widget.property.required && value == null) {
+          return uiConfig.requiredText ?? 'Required';
+        }
         if (widget.customValidator != null)
           return widget.customValidator!(value);
 
@@ -88,37 +78,43 @@ class _RadioButtonJFormFieldState extends State<RadioButtonJFormField> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-                '${widget.property.title} ${widget.property.required ? "*" : ""}',
-                style: WidgetBuilderInherited.of(context).uiConfig.fieldTitle),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: List<Widget>.generate(
-                  widget.property.enumNames?.length ?? 0,
+            FieldHeader(property: widget.property),
+            RadioGroup<dynamic>(
+              groupValue: groupValue,
+              onChanged: (dynamic value) {
+                groupValue = value;
+                if (value != null) {
+                  field.didChange(groupValue);
+                  if (widget.onChanged != null) {
+                    widget.onChanged!(groupValue!);
+                  }
+                }
+              },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: List<Widget>.generate(
+                  widget.property.enumNames?.length ??
+                      widget.property.enumm?.length ??
+                      0,
                   (int i) => RadioListTile(
-                        value: widget.property.enumm != null
-                            ? widget.property.enumm![i]
-                            : i,
-                        title: Text(widget.property.enumNames?[i],
-                            style: widget.property.readOnly
-                                ? const TextStyle(color: Colors.grey)
-                                : WidgetBuilderInherited.of(context)
-                                    .uiConfig
-                                    .label),
-                        groupValue: groupValue,
-                        onChanged: widget.property.readOnly
-                            ? null
-                            : (dynamic value) {
-                                print(value);
-                                groupValue = value;
-                                if (value != null) {
-                                  field.didChange(groupValue);
-                                  if (widget.onChanged != null) {
-                                    widget.onChanged!(groupValue!);
-                                  }
-                                }
-                              },
-                      )),
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    enabled: !widget.property.readOnly,
+                    value: widget.property.enumm != null
+                        ? widget.property.enumm![i]
+                        : i,
+                    title: Text(
+                      widget.property.enumNames?[i] ??
+                          widget.property.enumm![i].toString(),
+                      style: widget.property.readOnly
+                          ? Theme.of(
+                              context,
+                            ).textTheme.titleMedium!.apply(color: Colors.grey)
+                          : Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                ),
+              ),
             ),
             if (field.hasError) CustomErrorText(text: field.errorText!),
           ],

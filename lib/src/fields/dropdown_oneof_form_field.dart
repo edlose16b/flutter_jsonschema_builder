@@ -1,30 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_jsonschema_builder/src/builder/field_header_widget.dart';
 import 'package:flutter_jsonschema_builder/src/builder/logic/widget_builder_logic.dart';
 import 'package:flutter_jsonschema_builder/src/fields/fields.dart';
+import 'package:flutter_jsonschema_builder/src/models/models.dart';
 import 'package:flutter_jsonschema_builder/src/models/one_of_model.dart';
-import 'package:flutter_jsonschema_builder/src/models/property_schema.dart';
-import 'package:flutter_jsonschema_builder/src/models/schema.dart';
 
 class DropdownOneOfJFormField extends PropertyFieldWidget<dynamic> {
   const DropdownOneOfJFormField({
-    Key? key,
-    required SchemaProperty property,
-    required final ValueSetter<dynamic> onSaved,
-    ValueChanged<dynamic>? onChanged,
+    super.key,
+    required super.property,
+    required super.onSaved,
+    super.onChanged,
     this.customPickerHandler,
-    final String? Function(dynamic)? customValidator,
-  }) : super(
-          key: key,
-          property: property,
-          onSaved: onSaved,
-          onChanged: onChanged,
-          customValidator: customValidator,
-        );
+    super.customValidator,
+    super.decoration,
+  });
 
-  final Future<dynamic> Function(Map)? customPickerHandler;
+  final Future<dynamic> Function(SchemaProperty)? customPickerHandler;
 
   @override
-  _SelectedFormFieldState createState() => _SelectedFormFieldState();
+  State<DropdownOneOfJFormField> createState() => _SelectedFormFieldState();
 }
 
 class _SelectedFormFieldState extends State<DropdownOneOfJFormField> {
@@ -44,7 +39,7 @@ class _SelectedFormFieldState extends State<DropdownOneOfJFormField> {
         default:
           widget.property.enumm =
               widget.property.enumNames?.map((e) => e.toString()).toList() ??
-                  [];
+              [];
       }
     }
 
@@ -63,11 +58,13 @@ class _SelectedFormFieldState extends State<DropdownOneOfJFormField> {
     // fill selected value
 
     try {
-      final exists = listOfModel.firstWhere((e) =>
-          e.oneOfModelEnum is List &&
-          e.oneOfModelEnum!.map((i) => i.toLowerCase()).contains(
-                widget.property.defaultValue.toLowerCase(),
-              ));
+      final exists = listOfModel.firstWhere(
+        (e) =>
+            e.oneOfModelEnum is List &&
+            e.oneOfModelEnum!
+                .map((i) => i.toLowerCase())
+                .contains(widget.property.defaultValue.toLowerCase()),
+      );
 
       valueSelected = exists;
     } catch (e) {
@@ -82,24 +79,27 @@ class _SelectedFormFieldState extends State<DropdownOneOfJFormField> {
   Widget build(BuildContext context) {
     assert(widget.property.oneOf != null, 'oneOf is required');
 
+    final uiConfig = WidgetBuilderInherited.of(context).uiConfig;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('${widget.property.title} ${widget.property.required ? "*" : ""}',
-            style: WidgetBuilderInherited.of(context).uiConfig.fieldTitle),
+        FieldHeader(property: widget.property),
         GestureDetector(
           onTap: _onTap,
           child: AbsorbPointer(
             absorbing: widget.customPickerHandler != null,
             child: DropdownButtonFormField<OneOfModel>(
               key: Key(widget.property.idKey),
-              value: valueSelected,
+              initialValue: valueSelected,
               autovalidateMode: AutovalidateMode.onUserInteraction,
-              hint: const Text('Seleccione'),
+              hint: Text(
+                uiConfig.selectionTitle ?? 'Select',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               isExpanded: false,
               validator: (value) {
                 if (widget.property.required && value == null) {
-                  return 'required';
+                  return uiConfig.requiredText ?? 'Required';
                 }
                 if (widget.customValidator != null)
                   return widget.customValidator!(value);
@@ -108,9 +108,13 @@ class _SelectedFormFieldState extends State<DropdownOneOfJFormField> {
               items: _buildItems(),
               onChanged: _onChanged,
               onSaved: widget.onSaved,
-              decoration: InputDecoration(
-                  errorStyle:
-                      WidgetBuilderInherited.of(context).uiConfig.error),
+              decoration:
+                  widget.decoration ??
+                  InputDecoration(
+                    errorStyle: Theme.of(context).textTheme.bodyMedium!.apply(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
             ),
           ),
         ),
@@ -121,7 +125,7 @@ class _SelectedFormFieldState extends State<DropdownOneOfJFormField> {
   void _onTap() async {
     print('ontap');
     if (widget.customPickerHandler == null) return;
-    final response = await widget.customPickerHandler!(_getItems());
+    final response = await widget.customPickerHandler!(widget.property);
 
     if (response != null) _onChanged(response);
   }
@@ -143,26 +147,19 @@ class _SelectedFormFieldState extends State<DropdownOneOfJFormField> {
     if (listOfModel.isEmpty) return [];
 
     return listOfModel
-        .map((item) => DropdownMenuItem<OneOfModel>(
-              value: item,
-              child: Text(
-                item.title ?? '',
-                style: widget.property.readOnly
-                    ? const TextStyle(color: Colors.grey)
-                    : WidgetBuilderInherited.of(context).uiConfig.label,
-              ),
-            ))
+        .map(
+          (item) => DropdownMenuItem<OneOfModel>(
+            value: item,
+            child: Text(
+              item.title ?? '',
+              style: widget.property.readOnly
+                  ? Theme.of(
+                      context,
+                    ).textTheme.titleMedium!.apply(color: Colors.grey)
+                  : Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+        )
         .toList();
-  }
-
-  Map _getItems() {
-    if (listOfModel.isEmpty) return {};
-
-    var data = {};
-    for (final element in listOfModel) {
-      data[element] = element.title;
-    }
-
-    return data;
   }
 }

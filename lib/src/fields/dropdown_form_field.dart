@@ -1,27 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_jsonschema_builder/src/builder/field_header_widget.dart';
 import 'package:flutter_jsonschema_builder/src/builder/logic/widget_builder_logic.dart';
 import 'package:flutter_jsonschema_builder/src/fields/fields.dart';
 import '../models/models.dart';
 
 class DropDownJFormField extends PropertyFieldWidget<dynamic> {
   const DropDownJFormField({
-    Key? key,
-    required SchemaProperty property,
-    required final ValueSetter<dynamic> onSaved,
-    ValueChanged<dynamic>? onChanged,
+    super.key,
+    required super.property,
+    required super.onSaved,
+    super.onChanged,
     this.customPickerHandler,
-    final String? Function(dynamic)? customValidator,
-  }) : super(
-          key: key,
-          property: property,
-          onSaved: onSaved,
-          onChanged: onChanged,
-          customValidator: customValidator,
-        );
+    super.customValidator,
+    super.decoration,
+  });
 
-  final Future<dynamic> Function(Map)? customPickerHandler;
+  final Future<dynamic> Function(SchemaProperty)? customPickerHandler;
   @override
-  _DropDownJFormFieldState createState() => _DropDownJFormFieldState();
+  State<DropDownJFormField> createState() => _DropDownJFormFieldState();
 }
 
 class _DropDownJFormFieldState extends State<DropDownJFormField> {
@@ -38,7 +34,7 @@ class _DropDownJFormFieldState extends State<DropDownJFormField> {
         default:
           widget.property.enumm =
               widget.property.enumNames?.map((e) => e.toString()).toList() ??
-                  [];
+              [];
       }
     }
 
@@ -58,11 +54,11 @@ class _DropDownJFormFieldState extends State<DropDownJFormField> {
       return true;
     }(), '[enumNames] and [enum]  must be the same size ');
 
+    final uiConfig = WidgetBuilderInherited.of(context).uiConfig;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('${widget.property.title} ${widget.property.required ? "*" : ""}',
-            style: WidgetBuilderInherited.of(context).uiConfig.fieldTitle),
+        FieldHeader(property: widget.property),
         GestureDetector(
           onTap: _onTap,
           child: AbsorbPointer(
@@ -70,26 +66,35 @@ class _DropDownJFormFieldState extends State<DropDownJFormField> {
             child: DropdownButtonFormField<dynamic>(
               key: Key(widget.property.idKey),
               autovalidateMode: AutovalidateMode.onUserInteraction,
-              hint: const Text('Seleccione'),
+              hint: Text(
+                uiConfig.selectionTitle ?? 'Select',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               isExpanded: false,
               validator: (value) {
                 if (widget.property.required && value == null) {
-                  return 'required';
+                  return uiConfig.requiredText ?? 'Required';
                 }
                 if (widget.customValidator != null)
                   return widget.customValidator!(value);
                 return null;
               },
               items: _buildItems(),
-              value: value,
+              initialValue: value,
               onChanged: _onChanged,
               onSaved: widget.onSaved,
               style: widget.property.readOnly
-                  ? const TextStyle(color: Colors.grey)
-                  : WidgetBuilderInherited.of(context).uiConfig.label,
-              decoration: InputDecoration(
-                errorStyle: WidgetBuilderInherited.of(context).uiConfig.error,
-              ),
+                  ? Theme.of(
+                      context,
+                    ).textTheme.titleMedium!.apply(color: Colors.grey)
+                  : Theme.of(context).textTheme.titleMedium,
+              decoration:
+                  widget.decoration ??
+                  InputDecoration(
+                    errorStyle: Theme.of(context).textTheme.bodyMedium!.apply(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
             ),
           ),
         ),
@@ -100,7 +105,7 @@ class _DropDownJFormFieldState extends State<DropDownJFormField> {
   void _onTap() async {
     print('ontap');
     if (widget.customPickerHandler == null) return;
-    final response = await widget.customPickerHandler!(_getItems());
+    final response = await widget.customPickerHandler!(widget.property);
     if (response != null) _onChanged(response);
   }
 
@@ -119,24 +124,8 @@ class _DropDownJFormFieldState extends State<DropDownJFormField> {
     for (var i = 0; i < widget.property.enumm!.length; i++) {
       final value = widget.property.enumm![i];
       final text = widget.property.enumNames?[i] ?? value;
-      w.add(
-        DropdownMenuItem(
-          child: Text(text.toString()),
-          value: value,
-        ),
-      );
+      w.add(DropdownMenuItem(value: value, child: Text(text.toString())));
     }
     return w;
-  }
-
-  Map _getItems() {
-    var data = {};
-    for (var i = 0; i < widget.property.enumm!.length; i++) {
-      final value = widget.property.enumm![i];
-      final text = widget.property.enumNames?[i] ?? value;
-      data[value] = text;
-    }
-
-    return data;
   }
 }

@@ -1,6 +1,15 @@
 import '../models/models.dart';
 
-enum PropertyFormat { general, password, date, datetime, email, dataurl, uri }
+enum PropertyFormat {
+  general,
+  password,
+  date,
+  datetime,
+  email,
+  dataurl,
+  video,
+  uri,
+}
 
 PropertyFormat propertyFormatFromString(String? value) {
   switch (value) {
@@ -14,6 +23,8 @@ PropertyFormat propertyFormatFromString(String? value) {
       return PropertyFormat.email;
     case 'data-url':
       return PropertyFormat.dataurl;
+    case 'video':
+      return PropertyFormat.video;
     case 'uri':
       return PropertyFormat.uri;
     default:
@@ -47,24 +58,34 @@ class SchemaProperty extends Schema {
     this.pattern,
     this.oneOf,
     this.readOnly = false,
-  }) : super(
-          title: title ?? 'no-title',
-        );
+  }) : super(title: title ?? 'no-title');
 
   factory SchemaProperty.fromJson(
     String id,
     Map<String, dynamic> json, {
     Schema? parent,
+    Map<String, dynamic>? initialData,
   }) {
+    final type = schemaTypeFromString(json['type']);
+    final defaultValue = initialData?[id] ?? safeDefaultValue(json);
     final property = SchemaProperty(
       id: id,
       title: json['title'],
-      type: schemaTypeFromString(json['type']),
+      type: type,
       format: propertyFormatFromString(json['format']),
-      defaultValue: safeDefaultValue(json),
+      // number fields edit text; a numeric initial value or `default` must
+      // arrive as its string form, like the values those fields save
+      defaultValue:
+          defaultValue is num &&
+              (type == SchemaType.number || type == SchemaType.integer)
+          ? defaultValue.toString()
+          : defaultValue,
       description: json['description'],
       enumm: json['enum'],
-      enumNames: json['enumNames'],
+      // labels default to the stringified enum values when not given
+      enumNames:
+          json['enumNames'] ??
+          (json['enum'] as List?)?.map((e) => e.toString()).toList(),
       minLength: json['minLength'],
       maxLength: json['maxLength'],
       pattern: json['pattern'],
@@ -78,12 +99,14 @@ class SchemaProperty extends Schema {
   }
 
   void setUi(Map<String, dynamic> uiSchema) {
-    // set general ui schema
-    setUiToProperty(uiSchema);
+    // set general ui schema: keys at the root of the map broadcast to every
+    // property, except presentation keys that identify a single field
+    setUiToProperty(uiSchema, isGeneralPass: true);
 
     // set custom ui schema for property
-    if (uiSchema.containsKey(id)) {
-      setUiToProperty(uiSchema[id]);
+    final custom = uiSchema[id];
+    if (custom is Map<String, dynamic>) {
+      setUiToProperty(custom);
     }
   }
 
@@ -93,31 +116,37 @@ class SchemaProperty extends Schema {
     String? parentIdKey,
     List<String>? dependentsAddedBy,
   }) {
-    var newSchema = SchemaProperty(
-        id: id,
-        title: title,
-        type: type,
-        description: description,
-        format: format,
-        defaultValue: defaultValue,
-        enumNames: enumNames,
-        enumm: enumm,
-        required: required,
-        oneOf: oneOf)
-      ..autoFocus = autoFocus
-      ..order = order
-      ..widget = widget
-      ..disabled = disabled
-      ..emptyValue = emptyValue
-      ..help = help
-      ..maxLength = maxLength
-      ..minLength = minLength
-      ..widget = widget
-      ..parentIdKey = parentIdKey ?? this.parentIdKey
-      ..dependentsAddedBy = dependentsAddedBy ?? this.dependentsAddedBy
-      ..required = required
-      ..dependents = dependents
-      ..isMultipleFile = isMultipleFile;
+    var newSchema =
+        SchemaProperty(
+            id: id,
+            title: title,
+            type: type,
+            description: description,
+            format: format,
+            defaultValue: defaultValue,
+            enumNames: enumNames,
+            enumm: enumm,
+            required: required,
+            oneOf: oneOf,
+          )
+          ..autoFocus = autoFocus
+          ..order = order
+          ..widget = widget
+          ..disabled = disabled
+          ..emptyValue = emptyValue
+          ..help = help
+          ..maxLength = maxLength
+          ..minLength = minLength
+          ..widget = widget
+          ..parentIdKey = parentIdKey ?? this.parentIdKey
+          ..dependentsAddedBy = dependentsAddedBy ?? this.dependentsAddedBy
+          ..required = required
+          ..dependents = dependents
+          ..isMultipleFile = isMultipleFile
+          ..fileType = fileType
+          ..acceptedFiles = acceptedFiles
+          ..uiMedia = uiMedia
+          ..uiGroup = uiGroup;
 
     return newSchema;
   }
@@ -142,6 +171,19 @@ class SchemaProperty extends Schema {
   dynamic dependents;
   bool readOnly;
   bool isMultipleFile = false;
+  String? fileType;
+  List<String>? acceptedFiles;
+
+  /// Whether this property is represented by one or more uploaded files.
+  bool get isFile =>
+      format == PropertyFormat.dataurl || format == PropertyFormat.video;
+
+  /// Whether the file field should accept or record video.
+  bool get isVideo =>
+      format == PropertyFormat.video ||
+      fileType?.toLowerCase().startsWith('video') == true ||
+      acceptedFiles?.any((type) => type.toLowerCase().startsWith('video')) ==
+          true;
 
   /// indica si sus dependentes han sido activados por XDependencies
   bool isDependentsActive = false;
@@ -169,7 +211,10 @@ class SchemaProperty extends Schema {
     }
   }
 
-  void setUiToProperty(Map<String, dynamic> uiSchema) {
+  void setUiToProperty(
+    Map<String, dynamic> uiSchema, {
+    bool isGeneralPass = false,
+  }) {
     uiSchema.forEach((key, data) {
       switch (key) {
         case "ui:disabled":
@@ -186,16 +231,38 @@ class SchemaProperty extends Schema {
           emptyValue = data as String;
           break;
         case "ui:title":
-          title = data as String;
+          // a title/description/media names one field (or the enclosing
+          // object) — broadcasting it from the general pass would overwrite
+          // every child, so these only apply from a field's own map
+          if (!isGeneralPass) title = data as String;
           break;
         case "ui:description":
-          description = data as String;
+          if (!isGeneralPass) description = data as String;
           break;
         case "ui:help":
           help = data as String;
           break;
         case "ui:widget":
           widget = data as String;
+          break;
+        case "ui:media":
+          if (!isGeneralPass && data is Map) {
+            uiMedia = JsonFormMedia.fromJson(Map<String, dynamic>.from(data));
+          }
+          break;
+        case "ui:group":
+          if (!isGeneralPass) uiGroup = data.toString();
+          break;
+        case "ui:options":
+          if (data is Map) {
+            fileType = data["fileType"]?.toString();
+            final accept = data["accept"]?.toString();
+            acceptedFiles = accept
+                ?.split(',')
+                .map((e) => e.trim())
+                .where((e) => e.isNotEmpty)
+                .toList();
+          }
           break;
         default:
           break;

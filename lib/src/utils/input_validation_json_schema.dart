@@ -1,10 +1,14 @@
 import 'package:flutter_jsonschema_builder/src/helpers/is_url.dart';
 import 'package:flutter_jsonschema_builder/src/models/property_schema.dart';
 
-String? inputValidationJsonSchema(
-    {required String newValue, required SchemaProperty property}) {
+final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+String? inputValidationJsonSchema({
+  required String newValue,
+  required SchemaProperty property,
+}) {
   if (newValue.isEmpty) {
-    return 'Required';
+    return property.required ? 'Required' : null;
   }
 
   if ((newValue.length <= (property.minLength?.toInt() ?? 0)) &&
@@ -17,5 +21,11 @@ String? inputValidationJsonSchema(
       return 'you should enter a uri';
     }
   }
+
+  if (property.format == PropertyFormat.email &&
+      !_emailPattern.hasMatch(newValue)) {
+    return 'Enter a valid email address';
+  }
+
   return null;
 }
